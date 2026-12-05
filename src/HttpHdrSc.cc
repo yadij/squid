@@ -10,12 +10,15 @@
 
 #include "squid.h"
 #include "base/LookupTable.h"
+#include "http/one/Tokenizer.h"
 //#include "HttpHdrSc.h" // pulled in by HttpHdrScTarget.h
 #include "HttpHdrScTarget.h"
 #include "HttpHeader.h"
 #include "HttpHeaderFieldStat.h"
 #include "HttpHeaderStat.h"
 #include "HttpHeaderTools.h"
+#include "parser/Tokenizer.h"
+#include "sbuf/StringConvert.h"
 #include "Store.h"
 #include "StrList.h"
 #include "util.h"
@@ -171,10 +174,12 @@ HttpHdrSc::parse(const String * str)
         }
 
         case SC_CONTENT:
-
-            if ( p && httpHeaderParseQuotedString(p, vlen, &sct->content_)) {
+            try {
+                SBuf input(p, vlen);
+                Parser::Tokenizer tok(input);
+                sct->content_ = SBufToString(Http1::ParseQuotedString(tok));
                 sct->setMask(SC_CONTENT,true); // ugly but saves a copy
-            } else {
+            } catch (...) {
                 debugs(90, 2, "sc: invalid content= quoted string near '" << item << "'");
                 sct->clearContent();
             }

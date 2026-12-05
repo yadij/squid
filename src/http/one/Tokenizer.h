@@ -49,7 +49,7 @@ namespace One {
  *    obs-text       = %x80-FF
  *  "
  */
-SBuf ParseQuotedString(Parser::Tokenizer &, const bool http1p0 = false);
+SBuf ParseQuotedString(::Parser::Tokenizer &, const bool http1p0 = false);
 
 /**
  * Extracts either an HTTP token or quoted-string while dealing with
@@ -62,7 +62,7 @@ SBuf ParseQuotedString(Parser::Tokenizer &, const bool http1p0 = false);
  *
  * \see Http::One::ParseQuotedString(Parser::Tokenizer &, const bool http1p0)
  */
-SBuf tokenOrQuotedString(Parser::Tokenizer &tok, const bool http1p0 = false);
+SBuf tokenOrQuotedString(::Parser::Tokenizer &, const bool http1p0 = false);
 
 } // namespace One
 } // namespace Http

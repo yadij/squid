@@ -11,10 +11,12 @@
 #include "squid.h"
 #include "base/EnumIterator.h"
 #include "base/LookupTable.h"
+#include "http/one/Tokenizer.h"
 #include "HttpHdrCc.h"
 #include "HttpHeader.h"
 #include "HttpHeaderStat.h"
 #include "HttpHeaderTools.h"
+#include "parser/Tokenizer.h"
 #include "sbuf/SBuf.h"
 #include "SquidMath.h"
 #include "StatHist.h"
@@ -193,38 +195,41 @@ HttpHdrCc::parse(const String & str)
             }
             break;
 
-        case HttpHdrCcType::CC_PRIVATE: {
-            String temp;
-            if (!p)  {
-                // Value parameter is optional.
-                private_.clean();
-            }            else if (/* p &&*/ httpHeaderParseQuotedString(p, (ilen-nlen-1), &temp)) {
-                private_.append(temp);
-            }            else {
+        case HttpHdrCcType::CC_PRIVATE:
+            try {
+                if (!p)  {
+                    // Value parameter is optional.
+                    private_.clean();
+                } else {
+                    SBuf input(p, (ilen-nlen-1));
+                    Parser::Tokenizer tok(input);
+                    private_.append(Http1::ParseQuotedString(tok));
+                }
+            } catch (...) {
                 debugs(65, 2, "cc: invalid private= specs near '" << item << "'");
             }
             // to be safe we ignore broken parameters, but always remember the 'private' part.
             setMask(type,true);
-        }
-        break;
+            break;
 
-        case HttpHdrCcType::CC_NO_CACHE: {
-            String temp;
-            if (!p) {
-                // On Requests, missing value parameter is expected syntax.
-                // On Responses, value parameter is optional.
+        case HttpHdrCcType::CC_NO_CACHE:
+            try {
+                if (!p) {
+                    // On Requests, missing value parameter is expected syntax.
+                    // On Responses, value parameter is optional.
+                    no_cache.clean();
+                } else {
+                    // On Requests, a value parameter is invalid syntax.
+                    // XXX: identify when parsing request header and dump err message here.
+                    SBuf input(p, (ilen-nlen-1));
+                    Parser::Tokenizer tok(input);
+                    no_cache.append(Http1::ParseQuotedString(tok));
+                }
                 setMask(type,true);
-                no_cache.clean();
-            } else if (/* p &&*/ httpHeaderParseQuotedString(p, (ilen-nlen-1), &temp)) {
-                // On Requests, a value parameter is invalid syntax.
-                // XXX: identify when parsing request header and dump err message here.
-                setMask(type,true);
-                no_cache.append(temp);
-            } else {
+            } catch (...) {
                 debugs(65, 2, "cc: invalid no-cache= specs near '" << item << "'");
             }
-        }
-        break;
+            break;
 
         case HttpHdrCcType::CC_PUBLIC:
             Public(true);

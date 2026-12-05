@@ -27,11 +27,13 @@
 #include "ftp/Parsing.h"
 #include "globals.h"
 #include "http/one/RequestParser.h"
+#include "http/one/Tokenizer.h"
 #include "http/Stream.h"
 #include "HttpHdrCc.h"
 #include "ip/tools.h"
 #include "ipc/FdNotes.h"
 #include "parser/Tokenizer.h"
+#include "sbuf/StringConvert.h"
 #include "servers/forward.h"
 #include "servers/FtpServer.h"
 #include "SquidConfig.h"
@@ -1244,9 +1246,14 @@ Ftp::PrintReply(MemBuf &mb, const HttpReply *reply, const char *const)
     HttpHeaderPos pos = HttpHeaderInitPos;
     while (const HttpHeaderEntry *e = header.getEntry(&pos)) {
         if (e->id == Http::HdrType::FTP_PRE) {
-            String raw;
-            if (httpHeaderParseQuotedString(e->value.rawBuf(), e->value.size(), &raw))
-                mb.appendf("%s\r\n", raw.termedBuf());
+            try {
+                Parser::Tokenizer tok(StringToSBuf(e->value));
+                const auto found = Http1::ParseQuotedString(tok);
+                mb.append(found.rawContent(), found.length());
+                mb.appendf("\r\n");
+            } catch (std::exception &ex) {
+                debugs(33, 3, "FTP reply parse failed: " << ex.what());
+            }
         }
     }
 

@@ -16,6 +16,7 @@
 #include "base64.h"
 #include "globals.h"
 #include "http/ContentLengthInterpreter.h"
+#include "http/one/Tokenizer.h"
 #include "HttpHdrCc.h"
 #include "HttpHdrContRange.h"
 #include "HttpHdrScTarget.h" // also includes HttpHdrSc.h
@@ -26,6 +27,7 @@
 #include "MemBuf.h"
 #include "mgr/Registration.h"
 #include "mime_header.h"
+#include "parser/Tokenizer.h"
 #include "sbuf/Stream.h"
 #include "sbuf/StringConvert.h"
 #include "SquidConfig.h"
@@ -157,82 +159,6 @@ httpHeaderInitModule(void)
     httpHeaderRegisterWithCacheManager();
 }
 
-/**
- * Parses a quoted-string field (RFC 2616 section 2.2), complains if
- * something went wrong, returns non-zero on success.
- * Un-escapes quoted-pair characters found within the string.
- * start should point at the first double-quote.
- */
-int
-httpHeaderParseQuotedString(const char *start, const int len, String *val)
-{
-    const char *end, *pos;
-    val->clean();
-    if (*start != '"') {
-        debugs(66, 2, "failed to parse a quoted-string header field near '" << start << "'");
-        return 0;
-    }
-    pos = start + 1;
-
-    while (*pos != '"' && len > (pos-start)) {
-
-        if (*pos =='\r') {
-            ++pos;
-            if ((pos-start) > len || *pos != '\n') {
-                debugs(66, 2, "failed to parse a quoted-string header field with '\\r' octet " << (start-pos)
-                       << " bytes into '" << start << "'");
-                val->clean();
-                return 0;
-            }
-        }
-
-        if (*pos == '\n') {
-            ++pos;
-            if ( (pos-start) > len || (*pos != ' ' && *pos != '\t')) {
-                debugs(66, 2, "failed to parse multiline quoted-string header field '" << start << "'");
-                val->clean();
-                return 0;
-            }
-            // TODO: replace the entire LWS with a space
-            val->append(" ");
-            ++pos;
-            debugs(66, 2, "len < pos-start => " << len << " < " << (pos-start));
-            continue;
-        }
-
-        bool quoted = (*pos == '\\');
-        if (quoted) {
-            ++pos;
-            if (!*pos || (pos-start) > len) {
-                debugs(66, 2, "failed to parse a quoted-string header field near '" << start << "'");
-                val->clean();
-                return 0;
-            }
-        }
-        end = pos;
-        while (end < (start+len) && *end != '\\' && *end != '\"' && (unsigned char)*end > 0x1F && *end != 0x7F)
-            ++end;
-        if (((unsigned char)*end <= 0x1F && *end != '\r' && *end != '\n') || *end == 0x7F) {
-            debugs(66, 2, "failed to parse a quoted-string header field with CTL octet " << (start-pos)
-                   << " bytes into '" << start << "'");
-            val->clean();
-            return 0;
-        }
-        val->append(pos, end-pos);
-        pos = end;
-    }
-
-    if (*pos != '\"') {
-        debugs(66, 2, "failed to parse a quoted-string header field which did not end with \" ");
-        val->clean();
-        return 0;
-    }
-    /* Make sure it's defined even if empty "" */
-    if (!val->termedBuf())
-        val->assign("", 0);
-    return 1;
-}
-
 SBuf
 httpHeaderQuoteString(const char *raw)
 {
@@ -267,10 +193,13 @@ httpHeaderQuoteString(const char *raw)
 SBuf
 Http::SlowlyParseQuotedString(const char * const description, const char * const start, const size_t length)
 {
-    String s;
-    if (!httpHeaderParseQuotedString(start, length, &s))
+    try {
+        SBuf input(start, length);
+        ::Parser::Tokenizer tok(input);
+        return Http1::ParseQuotedString(tok);
+    } catch (...) {
         throw TextException(ToSBuf("Cannot parse ", description, " as a quoted string"), Here());
-    return StringToSBuf(s);
+    }
 }
 
 /*

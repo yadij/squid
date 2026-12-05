@@ -197,8 +197,6 @@ private:
     bool teUnsupported_ = false;
 };
 
-int httpHeaderParseQuotedString(const char *start, const int len, String *val);
-
 namespace Http {
 
 /**
@@ -212,8 +210,6 @@ namespace Http {
  *
  * Avoid this slow function on performance-sensitive code paths.
  * TODO: Replace with an efficient, SBuf-friendly implementation.
- *
- * \sa httpHeaderParseQuotedString() for a String-friendly function.
  */
 SBuf SlowlyParseQuotedString(const char *description, const char *start, size_t length);
 

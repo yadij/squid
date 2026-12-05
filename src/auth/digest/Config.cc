@@ -26,11 +26,13 @@
 #include "cache_cf.h"
 #include "event.h"
 #include "helper.h"
+#include "http/one/Tokenizer.h"
 #include "HttpHeaderTools.h"
 #include "HttpReply.h"
 #include "HttpRequest.h"
 #include "md5.h"
 #include "mgr/Registration.h"
+#include "parser/Tokenizer.h"
 #include "rfc2617.h"
 #include "sbuf/SBuf.h"
 #include "sbuf/StringConvert.h"
@@ -757,13 +759,16 @@ Auth::Digest::Config::decode(char const *proxy_auth, const HttpRequest *request,
                 } else {
                     value.assign(p, vlen);
                 }
-            } else if (*p == '"') {
-                if (!httpHeaderParseQuotedString(p, vlen, &value)) {
+            } else {
+                try {
+                    Parser::Tokenizer tok(SBuf(p, vlen));
+                    const bool http1p0 = (request && request->http_ver == Http::ProtocolVersion(1,0));
+                    const auto found = Http1::tokenOrQuotedString(tok, http1p0);
+                    value = SBufToString(found);
+                } catch (...) {
                     debugs(29, 9, "Failed to parse attribute '" << item << "' in '" << temp << "'");
                     continue;
                 }
-            } else {
-                value.assign(p, vlen);
             }
         } else {
             debugs(29, 9, "Failed to parse attribute '" << item << "' in '" << temp << "'");
