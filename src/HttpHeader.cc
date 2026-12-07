@@ -193,6 +193,9 @@ httpHeaderQuoteString(const char *raw)
 SBuf
 Http::SlowlyParseQuotedString(const char * const description, const char * const start, const size_t length)
 {
+    // XXX: this function is passed headers which may contain obs-fold.
+    // the Http1::ParseQuotedString requires that folding does not exist.
+die;
     try {
         SBuf input(start, length);
         ::Parser::Tokenizer tok(input);
