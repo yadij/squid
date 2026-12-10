@@ -1015,6 +1015,12 @@ parseEtcHosts(void)
 
         debugs(1, 5, "etc_hosts: address is '" << addr << "'");
 
+        // Virtual Machines on AWS cloud infrastructure have a bug
+        // where they generate an /etc/hosts entry without IP address.
+        // Ignore those broken entries.
+        if (*addr == '\0')
+            continue;
+
         lt = nt + 1;
 
         SBufList hosts;
