@@ -68,6 +68,27 @@ public:
      * \returns extracted quoted string (without quotes)
      */
     SBuf quotedString(const char *description, const bool http1p0 = false);
+
+    /** Process RFC 9110 section 5.6.2 token
+     *
+     * Extracts an HTTP token while dealing with possibly
+     * incomplete input typical for incremental text parsers.
+     *
+     * \throws InsufficientInput as appropriate, including on unterminated tokens
+     * \returns extracted token (if found)
+     */
+    SBuf token(const char *description) { return prefix(description, CharacterSet::TCHAR); }
+
+    /**
+     * Extracts either an HTTP token or quoted-string.
+     *
+     * \copydoc Http::Tokenizer::token(const char *)
+     *
+     * \copydoc Http::Tokenizer::quotedString(const char *, const bool)
+     *
+     * \returns extracted token or quoted string (without quotes)
+     */
+    SBuf tokenOrQuotedString(const char *description, const bool http1p0 = false);
 };
 
 } // namespace Http

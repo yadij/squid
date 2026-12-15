@@ -15,18 +15,8 @@
 namespace Http {
 namespace One {
 
-/**
- * Extracts either an HTTP token or quoted-string while dealing with
- * possibly incomplete input typical for incremental text parsers.
- * Unescapes \-escaped characters in non-HTTP/1.0 quoted strings.
- *
- * \param http1p0 whether to prohibit \-escaped characters in quoted strings
- * \throws InsufficientInput as appropriate, including on unterminated tokens
- * \returns extracted token or quoted string (without quotes)
- *
- * \see Http::One::ParseQuotedString(Parser::Tokenizer &, const bool http1p0)
- */
-SBuf tokenOrQuotedString(Parser::Tokenizer &tok, const bool http1p0 = false);
+// TODO: this is where the RFC 9112 (HTTP/1) lexicon Tokenizer should be.
+// created as a child of the version-agnostic Http::Tokenizer
 
 } // namespace One
 } // namespace Http

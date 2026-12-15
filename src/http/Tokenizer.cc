@@ -174,3 +174,12 @@ Http::Tokenizer::quotedString(const char *description, const bool http1p0)
     reset(checkpoint);
     throw InsufficientInput();
 }
+
+SBuf
+Http::Tokenizer::tokenOrQuotedString(const char *description, const bool http1p0)
+{
+    if (!atEnd() && CharacterSet::DQUOTE[buf()[0]])
+        return quotedString(description, http1p0);
+
+    return token(description);
+}
