@@ -109,7 +109,7 @@ Http::Tokenizer::quotedString(const char *description, const bool http1p0)
     SBuf checkpoint = buf();
 
     if (!skipOne(CharacterSet::DQUOTE))
-        throw TextException(ToSBuf("invalid input while expecting an HTTP quoted-string", description), Here());
+        throw TextException(ToSBuf("invalid input while expecting an HTTP quoted-string ", description), Here());
 
     /*
      * Latest 'qdtext' characterset is defined in CharacterSet::QDTEXT
