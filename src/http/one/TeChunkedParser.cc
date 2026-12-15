@@ -163,7 +163,7 @@ Http::One::TeChunkedParser::parseChunkExtensions(Tokenizer &callerTok)
 void
 Http::One::ChunkExtensionValueParser::Ignore(Tokenizer &tok, const SBuf &extName)
 {
-    const auto ignoredValue = tokenOrQuotedString(tok);
+    const auto ignoredValue = tok.tokenOrQuotedString("chunk-ext-val");
     debugs(94, 5, extName << " with value " << ignoredValue);
 }
 
@@ -176,7 +176,7 @@ Http::One::TeChunkedParser::parseOneChunkExtension(Tokenizer &callerTok)
 
     tok.skipBws("before chunk-ext-name"); // Bug 4492: ICAP servers send SP before chunk-ext-name
 
-    const auto extName = tok.prefix("chunk-ext-name", CharacterSet::TCHAR);
+    const auto extName = tok.token("chunk-ext-name");
     callerTok = tok; // in case we determine that this is a valueless chunk-ext
 
     tok.skipBws("after chunk-ext-name");
