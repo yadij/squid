@@ -56,6 +56,18 @@ public:
      */
     void skipBws(const char *description, const CharacterSet &bwsChars = WhitespaceCharacters());
 
+    /** Process RFC 9110 section 5.6.4 quoted-string
+     *
+     * Extracts an HTTP quoted-string while dealing with possibly
+     * incomplete input typical for incremental text parsers.
+     * Unescapes escaped characters in HTTP/1.1 quoted strings.
+     * With optional downgrade to legacy HTTP/1.0 parsing (no \-escape support).
+     *
+     * \param http1p0 whether to prohibit \-escaped characters in quoted strings
+     * \throws InsufficientInput as appropriate, including on unterminated tokens
+     * \returns extracted quoted string (without quotes)
+     */
+    SBuf quotedString(const char *description, const bool http1p0 = false);
 };
 
 } // namespace Http

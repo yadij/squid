@@ -1781,12 +1781,16 @@ tests_testHttpTokenizer_SOURCES = \
 	tests/testHttpTokenizer.cc
 nodist_tests_testHttpTokenizer_SOURCES = \
 	tests/stub_debug.cc \
+	tests/stub_HelperChildConfig.cc \
+	tests/stub_libip.cc \
 	tests/stub_libmem.cc
 tests_testHttpTokenizer_LDADD= \
 	http/libhttp.la \
+	libsquid.la \
 	parser/libparser.la \
 	sbuf/libsbuf.la \
 	base/libbase.la \
+	SquidConfig.o \
 	$(LIBCPPUNIT_LIBS) \
 	$(COMPAT_LIB) \
 	$(XTRA_LIBS)

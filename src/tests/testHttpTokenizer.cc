@@ -9,9 +9,7 @@
 #include "squid.h"
 #include "base/CharacterSet.h"
 #include "compat/cppunit.h"
-#include "http/one/Parser.h"
-#include "http/one/Tokenizer.h"
-#include "parser/Tokenizer.h"
+#include "http/Tokenizer.h"
 #include "sbuf/Stream.h"
 #include "unitTestMain.h"
 
@@ -147,15 +145,15 @@ TestHttpTokenizer::testQuotedString()
 
         // HTTP/1.0 quoted-string parse
         if (i.http1p0) {
-            Http1::Parser::Tokenizer tok(i.buf);
+            Http::Tokenizer tok(i.buf);
             SBuf result;
 
             if (i.needMoreData)
-                CPPUNIT_ASSERT_THROW((result = Http1::ParseQuotedString(tok, true)), Http1::InsufficientInput);
+                CPPUNIT_ASSERT_THROW((result = tok.quotedString("as HTTP/1.0 test A", true)), Http::InsufficientInput);
             else if (!i.valid)
-                CPPUNIT_ASSERT_THROW((result = Http1::ParseQuotedString(tok, true)), TextException);
+                CPPUNIT_ASSERT_THROW((result = tok.quotedString("as HTTP/1.0 test B", true)), TextException);
             else
-                CPPUNIT_ASSERT_EQUAL((result = Http1::ParseQuotedString(tok, true)), i.result);
+                CPPUNIT_ASSERT_EQUAL((result = tok.quotedString("as HTTP/1.0 test C", true)), i.result);
 
             if (i.valid && !i.needMoreData) {
                 // position correctly incremented past quoted-string
@@ -168,15 +166,15 @@ TestHttpTokenizer::testQuotedString()
 
         // HTTP/1.1 quoted-string parse
         if (i.http1p1) {
-            Http1::Parser::Tokenizer tok(i.buf);
+            Http::Tokenizer tok(i.buf);
             SBuf result;
 
             if (i.needMoreData)
-                CPPUNIT_ASSERT_THROW((result = Http1::ParseQuotedString(tok, false)), Http1::InsufficientInput);
+                CPPUNIT_ASSERT_THROW((result = tok.quotedString("as HTTP/1.1 test A", false)), Http::InsufficientInput);
             else if (!i.valid)
-                CPPUNIT_ASSERT_THROW((result = Http1::ParseQuotedString(tok, false)), TextException);
+                CPPUNIT_ASSERT_THROW((result = tok.quotedString("as HTTP/1.1 test B", false)), TextException);
             else
-                CPPUNIT_ASSERT_EQUAL((result = Http1::ParseQuotedString(tok, false)), i.result);
+                CPPUNIT_ASSERT_EQUAL((result = tok.quotedString("as HTTP/1.1 test C", false)), i.result);
 
             if (i.valid && !i.needMoreData) {
                 // position correctly incremented past quoted-string
