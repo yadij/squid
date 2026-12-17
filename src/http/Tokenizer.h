@@ -56,6 +56,16 @@ public:
      */
     void skipBws(const char *description, const CharacterSet &bwsChars = WhitespaceCharacters());
 
+    /** Process RFC 9110 section 5.6.4 quoted-pair
+     *
+     * Unescapes an HTTP quoted-pair while dealing with possibly
+     * incomplete input typical for incremental text parsers.
+     *
+     * \throws InsufficientInput as appropriate, including on unterminated tokens
+     * \returns whether a quoted-pair was found
+     */
+    bool quotedPair(const char *description, char &);
+
     /** Process RFC 9110 section 5.6.4 quoted-string
      *
      * Extracts an HTTP quoted-string while dealing with possibly
@@ -89,6 +99,18 @@ public:
      * \returns extracted token or quoted string (without quotes)
      */
     SBuf tokenOrQuotedString(const char *description, const bool http1p0 = false);
+
+    /** Process RFC 9110 section 5.6.3 comment
+     *
+     * HTTP permits comments to be nested inside comments.
+     * Unescapes escaped characters in HTTP/1.1 quoted strings, unless
+     * escaping lays within nested comments.
+     * With optional downgrade to legacy HTTP/1.0 parsing (no \-escape support).
+     *
+     * \throws InsufficientInput as appropriate, including on unterminated comment
+     * \returns extracted string (outer parentheses removed)
+     */
+    SBuf comment(const char *description, const bool http1p0 = false);
 };
 
 } // namespace Http

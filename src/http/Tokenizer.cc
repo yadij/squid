@@ -73,6 +73,42 @@ Http::Tokenizer::skipBws(const char *description, const CharacterSet &bwsChars)
     // success: no more BWS characters expected
 }
 
+bool
+Http::Tokenizer::quotedPair(const char *description, char &unescaped)
+{
+    // special case: no input
+    if (atEnd())
+        throw InsufficientInput();
+
+    const SBuf checkpoint = buf();
+    if (!skip('\\'))
+        return false;
+
+    // special case: only the slash present
+    if (atEnd()) {
+        reset(checkpoint);
+        throw InsufficientInput();
+    }
+
+    /* RFC 9110 section 5.6.4
+     *
+     * The backslash octet ("\") can be used as a single-octet quoting
+     * mechanism within quoted-string and comment constructs.  Recipients
+     * that process the value of a quoted-string MUST handle a quoted-pair
+     * as if it were replaced by the octet following the backslash.
+     *
+     *   quoted-pair    = "\" ( HTAB / SP / VCHAR / obs-text )
+     */
+    static const CharacterSet qPairChars = (CharacterSet::HTAB + CharacterSet::SP + CharacterSet::VCHAR + CharacterSet::OBSTEXT).rename("quoted-pair");
+    if (qPairChars[buf()[0]]) {
+        unescaped = buf()[0];
+        return success(1);
+    }
+
+    reset(checkpoint);
+    throw TextException(ToSBuf("invalid escaped character in quoted-pair ", description), Here());
+}
+
 /**
  * Governed by:
  *  - RFC 1945 section 2.1 (HTTP version 0.9 and 1.0)
@@ -137,28 +173,15 @@ Http::Tokenizer::quotedString(const char *description, const bool http1p0)
         if (prefix(qdText, tokenChars))
             parsedToken.append(qdText);
 
-        if (!http1p0 && skip('\\')) { // HTTP allows quoted-pair, except HTTP/1.0 does not
-            if (atEnd())
-                break;
-
-            /* RFC 9110 section 5.6.4
-             *
-             * The backslash octet ("\") can be used as a single-octet quoting
-             * mechanism within quoted-string and comment constructs.  Recipients
-             * that process the value of a quoted-string MUST handle a quoted-pair
-             * as if it were replaced by the octet following the backslash.
-             *
-             *   quoted-pair    = "\" ( HTAB / SP / VCHAR / obs-text )
-             */
-            static const CharacterSet qPairChars = CharacterSet::HTAB + CharacterSet::SP + CharacterSet::VCHAR + CharacterSet::OBSTEXT;
-            SBuf escaped;
-            if (!prefix(escaped, qPairChars, 1)) {
-                reset(checkpoint);
-                throw TextException(ToSBuf("invalid escaped character in quoted-pair ", description), Here());
+        char found;
+        try {
+            if (!http1p0 && quotedPair(description, found)) {
+                parsedToken.append(found);
+                continue;
             }
-
-            parsedToken.append(escaped);
-            continue;
+        } catch (...) {
+            reset(checkpoint);
+            throw;
         }
 
         if (skipOne(CharacterSet::DQUOTE))
@@ -182,4 +205,80 @@ Http::Tokenizer::tokenOrQuotedString(const char *description, const bool http1p0
         return quotedString(description, http1p0);
 
     return token(description);
+}
+
+SBuf
+Http::Tokenizer::comment(const char *description, const bool http1p0)
+{
+    // a comment has at least open and close parentheses
+    if (buf().length() < 2)
+        throw InsufficientInput();
+
+    SBuf checkpoint = buf();
+
+    if (!skipOne(CharacterSet::DQUOTE))
+        throw TextException(ToSBuf("invalid input while expecting an HTTP quoted-string ", description), Here());
+
+    /*
+     * Latest 'ctext' characterset is defined in CharacterSet::CTEXT
+     *
+     * RFC 1945 defines:
+     *
+     *  ctext  = <any TEXT excluding "(" and ")">
+     *  TEXT   = <any OCTET except CTLs, but including LWS>
+     *
+     * Which has notable differences from HTTP/1.1:
+     * - includes 0x0A (LF) and 0x0D (CR)
+     */
+    static const CharacterSet ctext1p0 = (CharacterSet::CTEXT + CharacterSet::CR + CharacterSet::LF).rename("ctext (HTTP/1.0)");
+
+    // best we can do is a conditional reference since http1p0 value may change per-client
+    const CharacterSet &tokenChars = (http1p0 ? ctext1p0 : CharacterSet::CTEXT);
+
+    SBuf parsedToken;
+    size_t nesting = 0;
+
+    while (!atEnd()) {
+        SBuf cText;
+        if (prefix(cText, tokenChars))
+            parsedToken.append(cText);
+
+        if (skip('(')) {
+            ++nesting;
+            parsedToken.append('(');
+            continue;
+        }
+
+        char qc;
+        try {
+            if (!http1p0 && quotedPair(description, qc)) {
+                // leave \-escape in nested comments
+                if (nesting)
+                    parsedToken.append('\\');
+                parsedToken.append(qc);
+                continue;
+            }
+        } catch (...) {
+            reset(checkpoint);
+            throw;
+        }
+
+        if (skip(')')) {
+            // leave the parentheses arround nested comments
+            if (nesting--) {
+                parsedToken.append(')');
+                continue;
+            }
+            return parsedToken; // may be empty
+        }
+
+        if (atEnd())
+            break;
+
+        reset(checkpoint);
+        throw TextException(ToSBuf("invalid bytes for set ", tokenChars.name, " ", description), Here());
+    }
+
+    reset(checkpoint);
+    throw InsufficientInput();
 }

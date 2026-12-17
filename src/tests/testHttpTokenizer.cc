@@ -18,14 +18,93 @@
 class TestHttpTokenizer : public CPPUNIT_NS::TestFixture
 {
     CPPUNIT_TEST_SUITE(TestHttpTokenizer);
+    CPPUNIT_TEST(testQuotedPair);
     CPPUNIT_TEST(testQuotedString);
     CPPUNIT_TEST_SUITE_END();
 
 protected:
+    void testQuotedPair();
     void testQuotedString();
     // TODO: void testTokenOrQuotedString();
 };
 CPPUNIT_TEST_SUITE_REGISTRATION(TestHttpTokenizer);
+
+void
+TestHttpTokenizer::testQuotedPair()
+{
+    class checkMeta
+    {
+    public:
+        SBuf buf = SBuf();
+        char result = '\0'; // ignored when not valid
+        SBuf remains = SBuf();
+        bool isPair = true; // _first_ item in buffer is quoted-pair
+        bool valid = true; // quoted-pair found has valid character
+        bool needMoreData = false;
+    };
+
+    std::vector<checkMeta> testValues = {
+        /* edge cases: not enough data, or escaping of '\\' character */
+        checkMeta({ .buf = SBuf(""), .needMoreData = true }),
+        checkMeta({ .buf = SBuf("A"), .isPair = false }),
+        checkMeta({ .buf = SBuf("A\\"), .isPair = false }),
+        checkMeta({ .buf = SBuf("A\\A"), .isPair = false }),
+        checkMeta({ .buf = SBuf("\\"), .needMoreData = true }),
+        checkMeta({ .buf = SBuf("\\\\"), .result = '\\' }),
+        checkMeta({ .buf = SBuf("\\\\A"), .result = '\\', .remains = SBuf("A") })
+    };
+
+    // auto-generate tests for (non-)quoted-pair of all 8-bit characters except '\\'
+    for (int i = 0; i < 256; i++) {
+
+        if (i == '\\')
+            continue; // special cases handled above
+
+        static const SBuf trailer = SBuf("trailer");
+
+        // TODO: when Http::Tokenizer makes this public, use the same definition the parser does.
+        // until then, keep in sync with Http::Tokenizer::quotedPair()
+        static const CharacterSet qPairChars = CharacterSet::HTAB + CharacterSet::SP + CharacterSet::VCHAR + CharacterSet::OBSTEXT;
+
+        // HTTP ctext not escaped
+        checkMeta check1 = {
+            .buf = ToSBuf(char(i),trailer,i),
+            .isPair = false
+        };
+        testValues.emplace_back(check1);
+
+        // HTTP \-escaping
+        checkMeta check2 = {
+            .buf = ToSBuf("\\",char(i),trailer,i),
+            .result = char(i),
+            .remains = ToSBuf(trailer, i),
+            .isPair = true,
+            .valid = qPairChars[i],
+        };
+        testValues.emplace_back(check2);
+    }
+
+    for (const auto &i : testValues) {
+        Http::Tokenizer tok(i.buf);
+        char result;
+
+        if (i.needMoreData)
+            CPPUNIT_ASSERT_THROW(tok.quotedPair("as test A", result), Http::InsufficientInput);
+        else if (!i.valid)
+            CPPUNIT_ASSERT_THROW(tok.quotedPair("as test B", result), TextException);
+        else
+            CPPUNIT_ASSERT_EQUAL(i.isPair, tok.quotedPair("as test C", result));
+
+        if (i.valid && i.isPair && !i.needMoreData) {
+            CPPUNIT_ASSERT_EQUAL(result, i.result);
+            // position correctly incremented past quoted-pair
+            CPPUNIT_ASSERT_EQUAL(i.remains, tok.remaining());
+        } else {
+            // no change to the raw data, including next-character position
+            CPPUNIT_ASSERT_EQUAL(i.buf, tok.remaining());
+        }
+    }
+}
 
 void
 TestHttpTokenizer::testQuotedString()
@@ -153,14 +232,14 @@ TestHttpTokenizer::testQuotedString()
             else if (!i.valid)
                 CPPUNIT_ASSERT_THROW((result = tok.quotedString("as HTTP/1.0 test B", true)), TextException);
             else
-                CPPUNIT_ASSERT_EQUAL((result = tok.quotedString("as HTTP/1.0 test C", true)), i.result);
+                CPPUNIT_ASSERT_EQUAL(i.result, (result = tok.quotedString("as HTTP/1.0 test C", true)));
 
             if (i.valid && !i.needMoreData) {
                 // position correctly incremented past quoted-string
-                CPPUNIT_ASSERT_EQUAL(tok.remaining(), i.remains);
+                CPPUNIT_ASSERT_EQUAL(i.remains, tok.remaining());
             } else {
                 // no change to the raw data, including next-character position
-                CPPUNIT_ASSERT_EQUAL(tok.remaining(), i.buf);
+                CPPUNIT_ASSERT_EQUAL(i.buf, tok.remaining());
             }
         }
 
@@ -174,14 +253,14 @@ TestHttpTokenizer::testQuotedString()
             else if (!i.valid)
                 CPPUNIT_ASSERT_THROW((result = tok.quotedString("as HTTP/1.1 test B", false)), TextException);
             else
-                CPPUNIT_ASSERT_EQUAL((result = tok.quotedString("as HTTP/1.1 test C", false)), i.result);
+                CPPUNIT_ASSERT_EQUAL(i.result, (result = tok.quotedString("as HTTP/1.1 test C", false)));
 
             if (i.valid && !i.needMoreData) {
                 // position correctly incremented past quoted-string
-                CPPUNIT_ASSERT_EQUAL(tok.remaining(), i.remains);
+                CPPUNIT_ASSERT_EQUAL(i.remains, tok.remaining());
             } else {
                 // no change to the raw data, including next-character position
-                CPPUNIT_ASSERT_EQUAL(tok.remaining(), i.buf);
+                CPPUNIT_ASSERT_EQUAL(i.buf, tok.remaining());
             }
         }
     }
